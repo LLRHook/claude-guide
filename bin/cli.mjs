@@ -3,7 +3,7 @@
 import { install } from "../lib/installer.mjs";
 import { uninstall } from "../lib/uninstaller.mjs";
 import { readProfile, writeProfile, defaultProfile, graduateTool, setLevel } from "../lib/profile.mjs";
-import { readEntries, groupBySessions, renderJournal, renderStats, formatDate } from "../lib/journal.mjs";
+import { readEntries, countJournalSessions, groupBySessions, renderJournal, renderStats, formatDate } from "../lib/journal.mjs";
 import { PROFILE_PATH, GRADUATION_PATH } from "../lib/paths.mjs";
 import { existsSync, rmSync } from "fs";
 
@@ -43,9 +43,10 @@ function runStatus() {
     return;
   }
 
-  const entries = readEntries();
-  const sessionSet = new Set(entries.map(e => e.session));
-  const sessionCount = sessionSet.size;
+  const sessionCount =
+    profile.sessions > 0 || profile.total_tool_calls === 0
+      ? (profile.sessions || 0)
+      : countJournalSessions();
 
   // Tools sorted by threshold ascending, then alphabetically for ties
   const TOOL_ORDER = ["Read", "Glob", "Write", "Grep", "Edit", "Agent", "Bash"];

@@ -85,6 +85,33 @@ describe("CLI: status", () => {
     assert.ok(r.stdout.includes("Graduated"), "Should show Graduated label");
     cleanupTempHome(tempHome);
   });
+
+  it("uses tracked profile.sessions without needing journal.jsonl", () => {
+    const { tempHome, guideDir } = createTempHome();
+    const profile = makeTestProfile({ sessions: 4, total_tool_calls: 22 });
+    writeTempProfile(guideDir, profile);
+    // Deliberately omit journal.jsonl
+
+    const r = runCLI(["status"], tempHome);
+    assert.equal(r.exitCode, 0);
+    assert.ok(r.stdout.includes("22 tool calls across 4 sessions"));
+    cleanupTempHome(tempHome);
+  });
+
+  it("falls back to journal session count for legacy profiles with sessions=0", () => {
+    const { tempHome, guideDir } = createTempHome();
+    const profile = makeTestProfile({ sessions: 0, total_tool_calls: 2 });
+    writeTempProfile(guideDir, profile);
+    writeTempJournal(guideDir, [
+      { ts: "2026-04-12T14:30:00Z", session: "legacy-1", tool: "Read", preview: "/a.js" },
+      { ts: "2026-04-13T14:30:00Z", session: "legacy-2", tool: "Bash", preview: "ls" },
+    ]);
+
+    const r = runCLI(["status"], tempHome);
+    assert.equal(r.exitCode, 0);
+    assert.ok(r.stdout.includes("2 tool calls across 2 sessions"));
+    cleanupTempHome(tempHome);
+  });
 });
 
 // ─── Journal ────────────────────────────────────────────────────────────────
