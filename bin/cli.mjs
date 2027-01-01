@@ -91,10 +91,9 @@ function runStatus(args) {
     return;
   }
 
-  const sessionCount =
-    profile.sessions > 0 || profile.total_tool_calls === 0
-      ? (profile.sessions || 0)
-      : countJournalSessions();
+  // The journal is the only complete record of sessions. profile.sessions was
+  // never kept up to date, so it is wrong for existing installations.
+  const sessionCount = countJournalSessions();
 
   const BAR_WIDTH = 20;
 

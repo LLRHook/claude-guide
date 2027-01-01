@@ -13,6 +13,8 @@ import { join } from "path";
 import {
   createTempHome,
   writeTempProfile,
+  writeTempJournal,
+  runCLI,
   readTempProfile,
   cleanupTempHome,
   makeTestProfile,
@@ -335,7 +337,6 @@ describe("PostToolUse hook (post-tool.mjs)", () => {
 
     const profile = readTempProfile(guideDir);
     assert.equal(profile.last_session, "my-session-xyz");
-    assert.equal(profile.sessions, 1);
     cleanupTempHome(tempHome);
   });
 
@@ -360,7 +361,6 @@ describe("PostToolUse hook (post-tool.mjs)", () => {
 
     const updated = readTempProfile(guideDir);
     assert.equal(updated.tools.Read.seen, 13);
-    assert.equal(updated.sessions, 1);
     cleanupTempHome(tempHome);
   });
 
@@ -382,23 +382,22 @@ describe("PostToolUse hook (post-tool.mjs)", () => {
     cleanupTempHome(tempHome);
   });
 
-  it("increments profile.sessions across distinct sessions without double-counting", () => {
+  it("keeps the earlier sessions of an existing user and counts alternating sessions once", () => {
     const { tempHome, guideDir } = createTempHome();
-    writeTempProfile(guideDir, makeTestProfile());
+    writeTempProfile(guideDir, makeTestProfile({ sessions: 0, total_tool_calls: 2, last_session: "old-2" }));
+    writeTempJournal(guideDir, [
+      { ts: "2026-04-12T14:30:00Z", session: "old-1", tool: "Read", preview: "/a.js" },
+      { ts: "2026-04-13T14:30:00Z", session: "old-2", tool: "Bash", preview: "ls" },
+    ]);
 
-    const calls = [
-      { tool_name: "Read", tool_input: { file_path: "/a.js" }, session_id: "s1" },
-      { tool_name: "Read", tool_input: { file_path: "/b.js" }, session_id: "s1" },
-      { tool_name: "Bash", tool_input: { command: "ls" }, session_id: "s2" },
-      { tool_name: "Edit", tool_input: { file_path: "/a.js" }, session_id: "s3" },
-    ];
-    for (const c of calls) {
-      assert.equal(runHook("hooks/post-tool.mjs", c, tempHome).exitCode, 0);
+    for (const session_id of ["s1", "s2", "s1", "s2", "s1"]) {
+      const call = { tool_name: "Read", tool_input: { file_path: "/a.js" }, session_id };
+      assert.equal(runHook("hooks/post-tool.mjs", call, tempHome).exitCode, 0);
     }
 
-    const profile = readTempProfile(guideDir);
-    assert.equal(profile.sessions, 3);
-    assert.equal(profile.last_session, "s3");
+    assert.equal(readTempProfile(guideDir).last_session, "s1");
+    const status = runCLI(["status"], tempHome);
+    assert.ok(status.stdout.includes("7 tool calls across 4 sessions"), status.stdout);
     cleanupTempHome(tempHome);
   });
 

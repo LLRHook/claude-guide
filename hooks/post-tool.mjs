@@ -51,7 +51,7 @@ try {
     preview
   });
 
-  // 4. Track tool calls, sessions, and graduation progress
+  // 4. Track tool calls and graduation progress
   //    NOTE: We do NOT use lib/profile.mjs incrementTool() here because the
   //    hook must skip the "seen" increment for graduated tools (per spec §11),
   //    while incrementTool() always increments. The hook owns its own logic.
@@ -60,12 +60,7 @@ try {
 
     // Always count total calls, even for graduated tools
     profile.total_tool_calls = (profile.total_tool_calls || 0) + 1;
-    if (session_id) {
-      if (session_id !== profile.last_session) {
-        profile.sessions = (profile.sessions || 0) + 1;
-      }
-      profile.last_session = session_id;
-    }
+    if (session_id) profile.last_session = session_id;
 
     if (!tool.graduated) {
       const wasReady = isGraduationReady(profile, tool_name);

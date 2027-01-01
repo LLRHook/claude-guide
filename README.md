@@ -180,7 +180,7 @@ claude-guide journal --tool Bash  # Filter to one tool
 claude-guide journal --stats      # Summary statistics
 ```
 
-The statistics and legacy session count read the journal in 64 KiB blocks. Memory for statistics still grows with distinct sessions, tools and commands. The normal view keeps matching rows for grouping and sorting. When filtering by tool, a session keeps its original start date. The `--today` filter uses the local day shown in the journal. Damaged records are skipped. A read error is reported instead of presenting a partial count.
+The statistics and the session count in `status` read the journal in 64 KiB blocks. Memory for statistics still grows with distinct sessions, tools and commands. The normal view keeps matching rows for grouping and sorting. When filtering by tool, a session keeps its original start date. The `--today` filter uses the local day shown in the journal. Damaged records are skipped. A read error is reported instead of presenting a partial count.
 
 ---
 
