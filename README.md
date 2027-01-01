@@ -134,6 +134,26 @@ Level: Beginner
   Started: April 1, 2026
 ```
 
+### Check your next milestone
+
+Run `claude-guide status --next` for a quick check between sessions. For example,
+if you've already graduated from Read and seen Glob four times, you'll see:
+
+```
+Graduated: 1 of 7 tools
+Next: Glob (4/5) — 1 more use
+```
+
+The next tool is the one with the fewest uses left. Ties follow the order
+in `claude-guide status`. Tools that have reached their threshold appear under
+`Ready to graduate` until you confirm graduation. Checking progress never
+graduates a tool or changes your settings.
+
+This view reads the local profile once and skips the journal, even for older
+profiles. It shows only built-in tool names and counts. Missing or invalid
+progress is flagged and excluded from the suggestion. No extra hooks or setup
+are needed. Use plain `claude-guide status` for the full progress bars.
+
 ### Journal
 
 ```

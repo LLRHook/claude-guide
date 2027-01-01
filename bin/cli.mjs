@@ -14,10 +14,12 @@ function capitalize(str) {
 
 const command = process.argv[2];
 const args = process.argv.slice(3);
+// Keep the same display order for status bars and tied milestones.
+const TOOL_ORDER = ["Read", "Glob", "Write", "Grep", "Edit", "Agent", "Bash"];
 
 switch (command) {
   case "init":      runInit(); break;
-  case "status":    runStatus(); break;
+  case "status":    runStatus(args); break;
   case "journal":   runJournal(args); break;
   case "graduate":  runGraduate(); break;
   case "reset":     runReset(); break;
@@ -36,8 +38,14 @@ function runInit() {
   }
 }
 
-function runStatus() {
+function runStatus(args) {
   const profile = readProfile();
+  if (args.includes("--next")) {
+    // A summary never needs the legacy journal fallback or profile metadata.
+    console.log(nextMilestone(profile));
+    return;
+  }
+
   if (!profile) {
     console.log("claude-guide is not installed. Run `claude-guide init` first.");
     return;
@@ -47,9 +55,6 @@ function runStatus() {
     profile.sessions > 0 || profile.total_tool_calls === 0
       ? (profile.sessions || 0)
       : countJournalSessions();
-
-  // Tools sorted by threshold ascending, then alphabetically for ties
-  const TOOL_ORDER = ["Read", "Glob", "Write", "Grep", "Edit", "Agent", "Bash"];
 
   const BAR_WIDTH = 20;
 
@@ -91,6 +96,47 @@ function runStatus() {
   }
 
   console.log(lines.join("\n"));
+}
+
+function nextMilestone(profile) {
+  let graduated = 0;
+  let unavailable = 0;
+  const ready = [];
+  let next;
+
+  // Only render built-in names and validated counts, even for edited profiles.
+  for (const name of TOOL_ORDER) {
+    const tool = profile?.tools?.[name];
+    if (tool?.graduated === true) {
+      graduated++;
+      continue;
+    }
+    if (tool?.graduated !== false ||
+        !Number.isSafeInteger(tool.seen) || tool.seen < 0 ||
+        !Number.isSafeInteger(tool.threshold) || tool.threshold < 1) {
+      unavailable++;
+      continue;
+    }
+
+    const remaining = tool.threshold - tool.seen;
+    if (remaining <= 0) {
+      ready.push(name);
+    } else if (!next || remaining < next.remaining) {
+      next = { name, remaining, seen: tool.seen, threshold: tool.threshold };
+    }
+  }
+
+  if (unavailable === TOOL_ORDER.length) return "Learning progress unavailable.";
+  if (graduated === TOOL_ORDER.length) return "All tools graduated.";
+
+  const lines = [`Graduated: ${graduated} of ${TOOL_ORDER.length} tools`];
+  if (ready.length) lines.push(`Ready to graduate: ${ready.join(", ")}`);
+  if (next) {
+    const { name, seen, threshold, remaining } = next;
+    lines.push(`Next: ${name} (${seen}/${threshold}) — ${remaining} more use${remaining === 1 ? "" : "s"}`);
+  }
+  if (unavailable) lines.push(`Tools with missing or invalid progress: ${unavailable}`);
+  return lines.join("\n");
 }
 
 function runJournal(args) {
