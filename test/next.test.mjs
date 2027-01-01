@@ -9,7 +9,7 @@ import {
 
 // Trace attempted file reads in the CLI process, including failed reads. The
 // regular status command is a positive control for the legacy journal path.
-function tracedStatus(tempHome, args) {
+function tracedStatus(tempHome, args, command = "status") {
   const probe = `
     const fs = require("node:fs");
     const path = require("node:path");
@@ -18,26 +18,28 @@ function tracedStatus(tempHome, args) {
       const original = api[method];
       api[method] = (file, ...rest) => {
         if (typeof file === "string" && file.startsWith(root)) {
-          console.error(method + " " + path.basename(file));
+          if (method !== "openSync" || path.basename(file) === "journal.jsonl") {
+            console.error(method + " " + path.basename(file));
+          }
         }
         return original(file, ...rest);
       };
     }
-    for (const method of ["readFileSync", "readFile", "createReadStream", "writeFileSync", "appendFileSync"]) {
+    for (const method of ["openSync", "readFileSync", "readFile", "createReadStream", "writeFileSync", "appendFileSync"]) {
       trace(fs, method);
     }
     trace(fs.promises, "readFile");
     require("node:module").syncBuiltinESMExports();
     import("./bin/cli.mjs");
   `;
-  const result = spawnSync(process.execPath, ["-e", probe, "cli", "status", ...args], {
+  const result = spawnSync(process.execPath, ["-e", probe, "cli", command, ...args], {
     cwd: join(import.meta.dirname, ".."),
     env: { ...process.env, HOME: tempHome, USERPROFILE: tempHome },
     encoding: "utf8",
     timeout: 10000,
   });
   assert.equal(result.status, 0, result.stderr);
-  return { stdout: result.stdout, io: result.stderr.trim().split(/\r?\n/) };
+  return { stdout: result.stdout, io: result.stderr.trim().split(/\r?\n/).filter(Boolean) };
 }
 
 describe("CLI: status --next", () => {
@@ -120,7 +122,7 @@ describe("CLI: status --next", () => {
     const before = readFileSync(join(guideDir, "profile.json"));
 
     const full = tracedStatus(tempHome, []);
-    assert.deepEqual(full.io, ["readFileSync profile.json", "readFileSync journal.jsonl"]);
+    assert.deepEqual(full.io, ["readFileSync profile.json", "openSync journal.jsonl"]);
     assert.match(full.stdout, /50000 tool calls across 1 session/);
     assert.deepEqual(tracedStatus(tempHome, ["--next"]), {
       stdout: "Graduated: 0 of 7 tools\nReady to graduate: Read\nNext: Glob (4/5) — 1 more use\n",
@@ -128,5 +130,24 @@ describe("CLI: status --next", () => {
     });
     assert.deepEqual(readFileSync(join(guideDir, "profile.json")), before);
     assert.deepEqual(readdirSync(guideDir).sort(), ["journal.jsonl", "profile.json"]);
+  });
+
+  it("lessons choose ready, nearest and explicit tools without reading the journal", () => {
+    profile.tools.Grep.seen = 8;
+    profile.tools.Read.seen = 4;
+    profile.tools["fictional/path"] = { seen: 5, threshold: 2, graduated: false };
+    writeTempProfile(guideDir, profile);
+    const first = tracedStatus(tempHome, [], "lesson");
+    assert.match(first.stdout, /^# Grep\n/);
+    assert.doesNotMatch(first.stdout, /fictional/);
+    assert.deepEqual(first.io, ["readFileSync profile.json"]);
+    profile.tools.Grep.graduated = true;
+    writeTempProfile(guideDir, profile);
+    assert.match(tracedStatus(tempHome, [], "lesson").stdout, /^# Read\n/);
+    const explicit = tracedStatus(tempHome, ["Edit"], "lesson");
+    assert.match(explicit.stdout, /^# Edit\n/);
+    assert.deepEqual(explicit.io, []);
+    const standalone = tracedStatus(tempHome, ["--book", join(tempHome, "practice.html")], "lesson");
+    assert.deepEqual(standalone.io, []);
   });
 });

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
+import { TOOL_ORDER, lesson, nextMilestone, practiceBook, suggestedLesson } from "../lib/lessons.mjs";
 import { install } from "../lib/installer.mjs";
 import { uninstall } from "../lib/uninstaller.mjs";
 import { readProfile, writeProfile, defaultProfile, graduateTool, setLevel } from "../lib/profile.mjs";
-import { readEntries, countJournalSessions, groupBySessions, renderJournal, renderStats, formatDate } from "../lib/journal.mjs";
+import { journalEntries, countJournalSessions, groupBySessions, renderJournal, renderStats, formatDate } from "../lib/journal.mjs";
 import { PROFILE_PATH, GRADUATION_PATH } from "../lib/paths.mjs";
-import { existsSync, rmSync } from "fs";
+import { existsSync, rmSync, writeFileSync } from "fs";
 
 function capitalize(str) {
   if (!str) return "";
@@ -14,13 +15,12 @@ function capitalize(str) {
 
 const command = process.argv[2];
 const args = process.argv.slice(3);
-// Keep the same display order for status bars and tied milestones.
-const TOOL_ORDER = ["Read", "Glob", "Write", "Grep", "Edit", "Agent", "Bash"];
 
 switch (command) {
+  case "lesson":    runLesson(args); break;
   case "init":      runInit(); break;
-  case "status":    runStatus(args); break;
-  case "journal":   runJournal(args); break;
+  case "status":    report(() => runStatus(args)); break;
+  case "journal":   report(() => runJournal(args)); break;
   case "graduate":  runGraduate(); break;
   case "reset":     runReset(); break;
   case "uninstall": await runUninstall(); break;
@@ -29,12 +29,52 @@ switch (command) {
 
 // ─── Commands ────────────────────────────────────────────────────────────────
 
+function runLesson(args) {
+  if (args[0] === "--book") {
+    if (args.length !== 2 || !/\.html$/i.test(args[1])) {
+      console.error("Choose a new .html file, e.g. claude-guide lesson --book practice.html");
+      process.exitCode = 2;
+      return;
+    }
+    try {
+      writeFileSync(args[1], practiceBook(), { flag: "wx" });
+      console.log("Saved seven lessons. Open the HTML file in a browser or print a copy.");
+    } catch (error) {
+      console.error(error.code === "EEXIST" ? "Choose a new filename. That file already exists." :
+        "Could not save the practice book. Check the destination folder.");
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (!args.length) {
+    console.log(suggestedLesson(readProfile()));
+    return;
+  }
+  const name = TOOL_ORDER.find(key => key.toLowerCase() === args[0].toLowerCase());
+  if (args.length !== 1 || !name) {
+    console.error("Choose one of " + TOOL_ORDER.join(", ") + ".");
+    process.exitCode = 2;
+    return;
+  }
+  console.log(lesson(name));
+}
+
 function runInit() {
   try {
     install();
   } catch (err) {
     console.error(`Failed to install claude-guide: ${err.message}`);
     process.exit(1);
+  }
+}
+
+function report(render) {
+  try {
+    render();
+  } catch (error) {
+    if (!error.code) throw error;
+    console.error("Could not read the local report. Check that the profile and journal are readable.");
+    process.exitCode = 1;
   }
 }
 
@@ -98,47 +138,6 @@ function runStatus(args) {
   console.log(lines.join("\n"));
 }
 
-function nextMilestone(profile) {
-  let graduated = 0;
-  let unavailable = 0;
-  const ready = [];
-  let next;
-
-  // Only render built-in names and validated counts, even for edited profiles.
-  for (const name of TOOL_ORDER) {
-    const tool = profile?.tools?.[name];
-    if (tool?.graduated === true) {
-      graduated++;
-      continue;
-    }
-    if (tool?.graduated !== false ||
-        !Number.isSafeInteger(tool.seen) || tool.seen < 0 ||
-        !Number.isSafeInteger(tool.threshold) || tool.threshold < 1) {
-      unavailable++;
-      continue;
-    }
-
-    const remaining = tool.threshold - tool.seen;
-    if (remaining <= 0) {
-      ready.push(name);
-    } else if (!next || remaining < next.remaining) {
-      next = { name, remaining, seen: tool.seen, threshold: tool.threshold };
-    }
-  }
-
-  if (unavailable === TOOL_ORDER.length) return "Learning progress unavailable.";
-  if (graduated === TOOL_ORDER.length) return "All tools graduated.";
-
-  const lines = [`Graduated: ${graduated} of ${TOOL_ORDER.length} tools`];
-  if (ready.length) lines.push(`Ready to graduate: ${ready.join(", ")}`);
-  if (next) {
-    const { name, seen, threshold, remaining } = next;
-    lines.push(`Next: ${name} (${seen}/${threshold}) — ${remaining} more use${remaining === 1 ? "" : "s"}`);
-  }
-  if (unavailable) lines.push(`Tools with missing or invalid progress: ${unavailable}`);
-  return lines.join("\n");
-}
-
 function runJournal(args) {
   let limit = 3;
   let today = false;
@@ -154,20 +153,19 @@ function runJournal(args) {
     tool = args[toolIndex + 1];
   }
 
-  const entries = readEntries();
+  if (stats) {
+    console.log(renderStats(journalEntries()));
+    return;
+  }
 
-  if (entries.length === 0) {
+  const sessions = groupBySessions(journalEntries(), tool);
+  if (sessions.length === 0) {
     console.log("No activity recorded yet.");
     return;
   }
 
-  if (stats) {
-    console.log(renderStats(entries));
-    return;
-  }
-
-  const sessions = groupBySessions(entries);
-  console.log(renderJournal(sessions, { limit, today, tool }));
+  const visible = tool ? sessions.filter(session => session.entries.length) : sessions;
+  console.log(renderJournal(visible, { limit, today }));
 }
 
 function runGraduate() {
@@ -239,7 +237,9 @@ Usage: claude-guide <command>
 
 Commands:
   init        Install claude-guide (hooks, overlay, profile)
-  status      Show your learning progress
+  status      Show your learning progress (--next for one milestone)
+  lesson      Read a short review or name one tool, e.g. lesson Edit
+              Use lesson --book practice.html for all seven lessons
   journal     Show your activity history
   graduate    Skip ahead — graduate all tools immediately
   reset       Reset progress to beginner (keeps journal)
