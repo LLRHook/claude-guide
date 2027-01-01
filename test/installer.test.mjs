@@ -142,6 +142,35 @@ describe("Installer (claude-guide init)", () => {
     assert.ok(content.includes("CLAUDE-GUIDE:START"), "Should append overlay");
     cleanupTempHome(t3);
   });
+
+  it("updates stale claude-guide hook paths in place on re-init without duplicating", () => {
+    const { tempHome: t4, claudeDir: c4 } = createTempHome();
+    const settingsPath = join(c4, "settings.json");
+    writeFileSync(settingsPath, JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          { matcher: "", _source: "claude-guide", hooks: [{ type: "command", command: 'node "/old/deleted/pre-tool.mjs"' }] },
+          { matcher: "Bash", _source: "other-tool", hooks: [{ type: "command", command: "echo hi" }] }
+        ],
+        PostToolUse: [
+          { matcher: "", _source: "claude-guide", hooks: [{ type: "command", command: 'node "/old/deleted/post-tool.mjs"' }] }
+        ]
+      }
+    }, null, 2));
+
+    const r = runCLI(["init"], t4);
+    assert.equal(r.exitCode, 0);
+
+    const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
+    const preGuide = settings.hooks.PreToolUse.filter(e => e._source === "claude-guide");
+    const postGuide = settings.hooks.PostToolUse.filter(e => e._source === "claude-guide");
+    assert.equal(preGuide.length, 1);
+    assert.equal(postGuide.length, 1);
+    assert.ok(!preGuide[0].hooks[0].command.includes("/old/deleted/"), "Should update stale PreToolUse path");
+    assert.ok(!postGuide[0].hooks[0].command.includes("/old/deleted/"), "Should update stale PostToolUse path");
+    assert.ok(settings.hooks.PreToolUse.some(e => e._source === "other-tool"), "Should preserve other hooks");
+    cleanupTempHome(t4);
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

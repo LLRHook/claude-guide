@@ -246,4 +246,20 @@ describe("renderStats()", () => {
     const output = renderStats(entries);
     assert.ok(output.includes("\u2588"), "Should contain filled bar chars");
   });
+
+  it("handles out-of-order timestamps and prototype-like command names safely", () => {
+    const mixed = [
+      { ts: "2026-04-15T12:00:00Z", session: "s2", tool: "Bash", preview: "constructor" },
+      { ts: "2026-04-10T08:00:00Z", session: "s1", tool: "Read", preview: "/a.js" },
+      { ts: "2026-04-12T09:00:00Z", session: "s1", tool: "Bash", preview: "toString" },
+    ];
+    const output = renderStats(mixed);
+    assert.ok(output.includes("3 across 2 sessions"));
+    assert.ok(output.includes("constructor"));
+    assert.ok(output.includes("toString"));
+
+    const grouped = groupBySessions(mixed);
+    assert.equal(grouped[0].sessionId, "s2");
+    assert.equal(grouped[1].entries[0].ts, "2026-04-10T08:00:00Z");
+  });
 });

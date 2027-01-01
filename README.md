@@ -11,6 +11,21 @@ claude-guide init
 
 That's it. Just use Claude Code normally after that.
 
+## Try a lesson without installing hooks
+
+From a source checkout with Node, try one of these commands.
+
+```bash
+node bin/cli.mjs lesson Edit
+node bin/cli.mjs lesson --book practice.html
+```
+
+The first prints a short Markdown exercise with a question and an answer. You can pipe that text into an offline reader, for example `node bin/cli.mjs lesson Edit | python preview.pyz -` if you have the optional Claude Speak preview. The second creates a self-contained practice book in a new file. Open each answer at your own pace. Printing puts the answer key after the questions.
+
+Both commands use seven built-in examples. They run without a profile, journal, model, network or setup. The book contains no personal data. Pick any one of Read, Glob, Write, Grep, Edit, Agent and Bash.
+
+With an existing profile, `claude-guide lesson` picks the first tool ready for review. If none is ready, it chooses the closest upcoming milestone in the same order used by `status --next`. It reads only the profile and leaves your counts and settings unchanged.
+
 ## Demo
 
 [![Watch the claude-guide demo](demo/pipeline/output/preview-explain.png)](demo/pipeline/output/claude-guide-demo.mp4)
@@ -20,7 +35,7 @@ Watch the demo video: [claude-guide-demo.mp4](demo/pipeline/output/claude-guide-
 ### From source
 
 ```
-git clone https://github.com/victorivanov/claude-guide.git
+git clone https://github.com/LLRHook/claude-guide.git
 cd claude-guide
 npm run setup
 claude-guide init
@@ -109,6 +124,7 @@ When all tools are graduated, your level moves from **beginner** to **intermedia
 ```
 claude-guide init          Install hooks, overlay, and profile
 claude-guide status        Show your learning progress
+claude-guide lesson        Try a short review based on your current progress
 claude-guide journal       Browse activity history (last 3 sessions)
 claude-guide graduate      Graduate all tools immediately
 claude-guide reset         Reset progress to beginner (keeps journal)
@@ -134,6 +150,26 @@ Level: Beginner
   Started: April 1, 2026
 ```
 
+### Check your next milestone
+
+Run `claude-guide status --next` for a quick check between sessions. For example,
+if you've already graduated from Read and seen Glob four times, you'll see:
+
+```
+Graduated: 1 of 7 tools
+Next: Glob (4/5) — 1 more use
+```
+
+The next tool is the one with the fewest uses left. Ties follow the order
+in `claude-guide status`. Tools that have reached their threshold appear under
+`Ready to graduate` until you confirm graduation. Checking progress never
+graduates a tool or changes your settings.
+
+This view reads the local profile once and skips the journal, even for older
+profiles. It shows only built-in tool names and counts. Missing or invalid
+progress is flagged and excluded from the suggestion. No extra hooks or setup
+are needed. Use plain `claude-guide status` for the full progress bars.
+
 ### Journal
 
 ```
@@ -143,6 +179,8 @@ claude-guide journal --today      # Today only
 claude-guide journal --tool Bash  # Filter to one tool
 claude-guide journal --stats      # Summary statistics
 ```
+
+The statistics and the session count in `status` read the journal in 64 KiB blocks. Memory for statistics still grows with distinct sessions, tools and commands. The normal view keeps matching rows for grouping and sorting. When filtering by tool, a session keeps its original start date. The `--today` filter uses the local day shown in the journal. Damaged records are skipped. A read error is reported instead of presenting a partial count.
 
 ---
 
@@ -174,20 +212,20 @@ Sensitive file paths (containing `password`, `secret`, `token`, `.env`) trigger 
 
 ## Privacy
 
-Everything stays on your computer. claude-guide writes to `~/.claude/guide/` and nowhere else:
+Claude Guide keeps learning data in `~/.claude/guide/`. Setup also updates Claude Code's local instructions and hook settings. The practice book goes to the filename you choose.
 
 - `profile.json` — your learning state and tool counters
 - `journal.jsonl` — append-only log of tool calls (tool name, timestamp, brief preview)
 - `ready-to-graduate.txt` — tools that have hit their threshold
 
-No data is sent to any server. No analytics. No telemetry. No network calls of any kind. Your journal and profile are plain text files you can read, edit, or delete at any time.
+The guide itself makes no network calls. Journal entries can contain local paths and command previews. Keep the journal private. Only the seven built-in lessons appear in a practice book.
 
 ---
 
 ## Requirements
 
 - **Node.js 18+** (Claude Code requires Node.js, so you already have it)
-- **Claude Code** installed at `~/.claude/`
+- **Claude Code** for the optional hooks and learning profile. Named lessons and the practice book work on their own.
 - **macOS** or **Windows** (Linux works but isn't the primary target)
 
 Zero npm dependencies. The package uses only Node.js built-ins (`fs`, `os`, `path`, `readline`, `url`).
@@ -216,6 +254,7 @@ claude-guide/
 │   ├── paths.mjs            Cross-platform path constants
 │   ├── profile.mjs          Learning profile read/write
 │   ├── journal.mjs          Activity log + rendering
+│   ├── lessons.mjs          Milestones and offline practice book
 │   ├── guardrails.mjs       Pattern matching engine
 │   ├── installer.mjs        Init flow
 │   └── uninstaller.mjs      Clean removal

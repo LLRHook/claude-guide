@@ -1,6 +1,6 @@
 {
   "name": "claude-guide",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Training wheels for Claude Code. Always-on explanations and guard rails for non-developer users.",
   "bin": {
@@ -29,6 +29,6 @@
   "keywords": ["claude", "claude-code", "beginner", "training", "guard-rails"],
   "repository": {
     "type": "git",
-    "url": "https://github.com/victorivanov/claude-guide"
+    "url": "https://github.com/LLRHook/claude-guide"
   }
 }

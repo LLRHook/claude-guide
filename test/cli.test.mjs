@@ -85,6 +85,21 @@ describe("CLI: status", () => {
     assert.ok(r.stdout.includes("Graduated"), "Should show Graduated label");
     cleanupTempHome(tempHome);
   });
+
+  it("counts sessions from the journal even when the profile holds a stale number", () => {
+    const { tempHome, guideDir } = createTempHome();
+    const profile = makeTestProfile({ sessions: 1, total_tool_calls: 2 });
+    writeTempProfile(guideDir, profile);
+    writeTempJournal(guideDir, [
+      { ts: "2026-04-12T14:30:00Z", session: "legacy-1", tool: "Read", preview: "/a.js" },
+      { ts: "2026-04-13T14:30:00Z", session: "legacy-2", tool: "Bash", preview: "ls" },
+    ]);
+
+    const r = runCLI(["status"], tempHome);
+    assert.equal(r.exitCode, 0);
+    assert.ok(r.stdout.includes("2 tool calls across 2 sessions"));
+    cleanupTempHome(tempHome);
+  });
 });
 
 // ─── Journal ────────────────────────────────────────────────────────────────
